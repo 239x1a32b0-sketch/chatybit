@@ -1,0 +1,356 @@
+{% extends "base.html" %}
+{% block title %}Chatybit — Chat{% endblock %}
+
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="chat-app">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <div class="logo-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                </div>
+                <h1 class="logo-text">Chatybit</h1>
+            </div>
+        </div>
+
+        <div class="sidebar-section">
+            <h3 class="sidebar-label">General Room</h3>
+            <div class="room-item active">
+                <span class="room-icon">#</span>
+                <span>general</span>
+                <span class="room-badge" id="onlineCount">0</span>
+            </div>
+        </div>
+
+        <div class="sidebar-section online-users">
+            <h3 class="sidebar-label">Online</h3>
+            <div id="usersList"></div>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="user-card">
+                <div class="avatar" style="background-color: {{ current_user.avatar_color }}">
+                    {{ current_user.username[0]|upper }}
+                </div>
+                <div class="user-info">
+                    <span class="user-name">{{ current_user.username }}</span>
+                    <span class="user-status">Online</span>
+                </div>
+                <a href="{{ url_for('logout') }}" class="logout-btn" title="Logout">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                        <polyline points="16,17 21,12 16,7" />
+                        <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
+                </a>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Mobile Header -->
+    <div class="mobile-header">
+        <button class="hamburger" id="menuToggle">
+            <span></span><span></span><span></span>
+        </button>
+        <h1 class="mobile-logo">Chatybit</h1>
+        <a href="{{ url_for('logout') }}" class="mobile-logout">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16,17 21,12 16,7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+        </a>
+    </div>
+
+    <!-- Chat Area -->
+    <main class="chat-main">
+        <div class="chat-header">
+            <div class="chat-header-info">
+                <h2># general</h2>
+                <p>Welcome to the general chat room</p>
+            </div>
+        </div>
+
+        <div class="chat-messages" id="chatMessages">
+            {% for msg in messages %}
+            <div class="message {% if msg.user_id == current_user.id %}message-own{% endif %}"
+                data-user-id="{{ msg.user_id }}">
+                <div class="message-avatar" style="background-color: {{ msg.author.avatar_color }}">
+                    {{ msg.author.username[0]|upper }}
+                </div>
+                <div class="message-body">
+                    <div class="message-header">
+                        <span class="message-author">{{ msg.author.username }}</span>
+                        <span class="message-time">{{ msg.timestamp.strftime('%I:%M %p') }}</span>
+                    </div>
+                    <div class="message-content">{{ msg.content }}</div>
+                </div>
+            </div>
+            {% endfor %}
+
+            {% if not messages %}
+            <div class="empty-chat" id="emptyChat">
+                <div class="empty-icon">
+                    <svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor"
+                        stroke-width="1.5">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                </div>
+                <h3>Welcome to Chatybit!</h3>
+                <p>Start the conversation by sending a message below.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Message Input -->
+        <div class="chat-input-area">
+            <!-- Emoji Picker Popup -->
+            <div class="emoji-picker" id="emojiPicker">
+                <div class="emoji-picker-header">
+                    <div class="emoji-search-wrapper">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <circle cx="11" cy="11" r="8" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                        <input type="text" id="emojiSearch" placeholder="Search emojis..." autocomplete="off">
+                    </div>
+                    <div class="emoji-tabs" id="emojiTabs">
+                        <button class="emoji-tab active" data-category="smileys" title="Smileys">😊</button>
+                        <button class="emoji-tab" data-category="gestures" title="Gestures">👋</button>
+                        <button class="emoji-tab" data-category="hearts" title="Hearts">❤️</button>
+                        <button class="emoji-tab" data-category="animals" title="Animals">🐱</button>
+                        <button class="emoji-tab" data-category="food" title="Food">🍕</button>
+                        <button class="emoji-tab" data-category="travel" title="Travel">✈️</button>
+                        <button class="emoji-tab" data-category="objects" title="Objects">💡</button>
+                        <button class="emoji-tab" data-category="symbols" title="Symbols">✨</button>
+                    </div>
+                </div>
+                <div class="emoji-grid" id="emojiGrid"></div>
+            </div>
+
+            <form id="messageForm" class="message-form">
+                <div class="input-wrapper">
+                    <button type="button" class="emoji-toggle-btn" id="emojiToggle" title="Emojis">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+                            stroke-width="1.8">
+                            <circle cx="12" cy="12" r="10" />
+                            <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+                            <line x1="9" y1="9" x2="9.01" y2="9" />
+                            <line x1="15" y1="9" x2="15.01" y2="9" />
+                        </svg>
+                    </button>
+                    <input type="text" id="messageInput" placeholder="Type a message..." autocomplete="off"
+                        maxlength="1000">
+                    <button type="submit" class="send-btn" id="sendBtn">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <line x1="22" y1="2" x2="11" y2="13" />
+                            <polygon points="22,2 15,22 11,13 2,9" />
+                        </svg>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </main>
+</div>
+
+<!-- Overlay for mobile sidebar -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const currentUserId = {{ current_user.id }};
+    const currentUsername = "{{ current_user.username }}";
+    const socket = io();
+
+    const chatMessages = document.getElementById('chatMessages');
+    const messageForm = document.getElementById('messageForm');
+    const messageInput = document.getElementById('messageInput');
+    const emptyChat = document.getElementById('emptyChat');
+    const menuToggle = document.getElementById('menuToggle');
+    const sidebar = document.getElementById('sidebar');
+    const sidebarOverlay = document.getElementById('sidebarOverlay');
+
+    // ── Scroll to bottom ──
+    function scrollToBottom() {
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+    scrollToBottom();
+
+    // ── Create message element ──
+    function createMessageEl(data) {
+        const isOwn = data.user_id === currentUserId;
+        const div = document.createElement('div');
+        div.className = `message ${isOwn ? 'message-own' : ''} message-enter`;
+        div.dataset.userId = data.user_id;
+        div.innerHTML = `
+            <div class="message-avatar" style="background-color: ${data.avatar_color}">
+                ${data.username[0].toUpperCase()}
+            </div>
+            <div class="message-body">
+                <div class="message-header">
+                    <span class="message-author">${data.username}</span>
+                    <span class="message-time">${data.timestamp}</span>
+                </div>
+                <div class="message-content">${escapeHtml(data.content)}</div>
+            </div>
+        `;
+        return div;
+    }
+
+    // ── Escape HTML ──
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // ── System message ──
+    function addSystemMessage(text) {
+        const div = document.createElement('div');
+        div.className = 'system-message message-enter';
+        div.textContent = text;
+        chatMessages.appendChild(div);
+        scrollToBottom();
+    }
+
+    // ── Send message ──
+    messageForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const msg = messageInput.value.trim();
+        if (!msg) return;
+
+        socket.emit('send_message', { message: msg });
+        messageInput.value = '';
+        messageInput.focus();
+    });
+
+    // ── Receive message ──
+    socket.on('receive_message', (data) => {
+        if (emptyChat) emptyChat.remove();
+        const el = createMessageEl(data);
+        chatMessages.appendChild(el);
+        scrollToBottom();
+
+        // Trigger animation
+        requestAnimationFrame(() => el.classList.remove('message-enter'));
+    });
+
+    // ── User events ──
+    socket.on('user_joined', (data) => {
+        if (data.username !== currentUsername) {
+            addSystemMessage(`${data.username} joined the chat`);
+        }
+    });
+
+    socket.on('user_left', (data) => {
+        addSystemMessage(`${data.username} left the chat`);
+    });
+
+    // ── Mobile sidebar ──
+    menuToggle.addEventListener('click', () => {
+        sidebar.classList.toggle('open');
+        sidebarOverlay.classList.toggle('active');
+    });
+    sidebarOverlay.addEventListener('click', () => {
+        sidebar.classList.remove('open');
+        sidebarOverlay.classList.remove('active');
+    });
+
+    // ── Enter key to send ──
+    messageInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            messageForm.dispatchEvent(new Event('submit'));
+        }
+    });
+
+    // ── Emoji Picker ──
+    const emojiToggle = document.getElementById('emojiToggle');
+    const emojiPicker = document.getElementById('emojiPicker');
+    const emojiGrid = document.getElementById('emojiGrid');
+    const emojiSearch = document.getElementById('emojiSearch');
+    const emojiTabs = document.getElementById('emojiTabs');
+
+    const emojiData = {
+        smileys: ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '😊', '😇', '🥰', '😍', '🤩', '😘', '😗', '😚', '😙', '🥲', '😋', '😛', '😜', '🤪', '😝', '🤑', '🤗', '🤭', '🫢', '🤫', '🤔', '🫡', '🤐', '🤨', '😐', '😑', '😶', '🫥', '😏', '😒', '🙄', '😬', '🤥', '😌', '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🥵', '🥶', '🥴', '😵', '🤯', '🤠', '🥳', '🥸', '😎', '🤓', '🧐', '😕', '🫤', '😟', '🙁', '😮', '😯', '😲', '😳', '🥺', '🥹', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👹', '👺', '👻', '👽', '👾', '🤖'],
+        gestures: ['👋', '🤚', '🖐️', '✋', '🖖', '🫱', '🫲', '🫳', '🫴', '👌', '🤌', '🤏', '✌️', '🤞', '🫰', '🤟', '🤘', '🤙', '👈', '👉', '👆', '🖕', '👇', '☝️', '🫵', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '🫶', '👐', '🤲', '🤝', '🙏', '✍️', '💅', '🤳', '💪', '🦾', '🦿', '🦵', '🦶', '👂', '🦻', '👃', '🧠', '🫀', '🫁', '🦷', '🦴', '👀', '👁️', '👅', '👄'],
+        hearts: ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔', '❤️‍🔥', '❤️‍🩹', '❣️', '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟', '♥️', '🫶', '😍', '🥰', '😘', '💋', '💑', '💏'],
+        animals: ['🐱', '🐶', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐻‍❄️', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🙈', '🙉', '🙊', '🐒', '🐔', '🐧', '🐦', '🐤', '🐣', '🐥', '🦆', '🦅', '🦉', '🦇', '🐺', '🐗', '🐴', '🦄', '🐝', '🪱', '🐛', '🦋', '🐌', '🐞', '🐜', '🪰', '🪲', '🪳', '🦟', '🦗', '🕷️', '🦂', '🐢', '🐍', '🦎', '🦖', '🦕', '🐙', '🦑', '🦐', '🦞', '🦀', '🐡', '🐠', '🐟', '🐬', '🐳', '🐋', '🦈', '🦭', '🐊', '🐅', '🐆', '🦓', '🦍', '🦧', '🐘', '🦛', '🦏', '🐪', '🐫', '🦒', '🦘', '🦬', '🐃', '🐂', '🐄', '🐎', '🐖', '🐏', '🐑', '🦙', '🐐', '🦌', '🐕', '🐩', '🦮'],
+        food: ['🍕', '🍔', '🍟', '🌭', '🍿', '🧂', '🥓', '🥚', '🍳', '🧇', '🥞', '🧈', '🍞', '🥐', '🥨', '🥯', '🥖', '🫓', '🧀', '🥗', '🥙', '🫔', '🌮', '🌯', '🥪', '🍱', '🍘', '🍙', '🍚', '🍛', '🍜', '🍝', '🍠', '🍢', '🍣', '🍤', '🍥', '🥮', '🍡', '🥟', '🥠', '🥡', '🦀', '🦞', '🦐', '🦑', '🦪', '🍦', '🍧', '🍨', '🍩', '🍪', '🎂', '🍰', '🧁', '🥧', '🍫', '🍬', '🍭', '🍮', '🍯', '🍼', '🥛', '☕', '🫖', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂', '🥃', '🫗', '🥤', '🧋', '🧃', '🧉', '🧊', '🥢', '🍽️', '🍴', '🥄'],
+        travel: ['✈️', '🚀', '🛸', '🚁', '🛶', '⛵', '🚤', '🛥️', '🛳️', '🚂', '🚃', '🚄', '🚅', '🚆', '🚇', '🚈', '🚉', '🚊', '🚝', '🚞', '🚋', '🚌', '🚍', '🚎', '🚐', '🚑', '🚒', '🚓', '🚔', '🚕', '🚖', '🚗', '🚘', '🚙', '🛻', '🚚', '🚛', '🚜', '🏎️', '🏍️', '🛵', '🛺', '🚲', '🛴', '🏠', '🏡', '🏢', '🏣', '🏤', '🏥', '🏦', '🏨', '🏩', '🏪', '🏫', '🏬', '🗼', '🗽', '⛪', '🕌', '🛕', '🕍', '⛩️', '🏯', '🏰', '🌍', '🌎', '🌏', '🗺️', '🧭', '🏔️', '⛰️', '🌋', '🗻', '🏕️', '🏖️', '🏜️', '🏝️'],
+        objects: ['💡', '🔦', '🕯️', '💎', '🔮', '🪄', '🧿', '🎮', '🕹️', '🎲', '🧩', '🎭', '🎨', '🎬', '🎤', '🎧', '🎼', '🎹', '🥁', '🪘', '🎷', '🎺', '🪗', '🎸', '🪕', '🎻', '🎪', '📱', '📲', '💻', '⌨️', '🖥️', '🖨️', '🖱️', '🖲️', '💾', '💿', '📀', '📷', '📹', '🎥', '📽️', '📺', '📻', '🎙️', '⏰', '⌚', '📡', '🔋', '🔌', '💰', '💳', '💵', '🏆', '🥇', '🥈', '🥉', '⚽', '🏀', '🏈', '⚾', '🥎', '🎾', '🏐', '🏉', '🎱', '🏓', '🏸', '🥊', '🥋'],
+        symbols: ['✨', '⭐', '🌟', '💫', '⚡', '🔥', '💥', '❄️', '🌈', '☀️', '🌤️', '⛅', '🌥️', '☁️', '🌧️', '⛈️', '🌩️', '🌪️', '🌫️', '🌬️', '💨', '💧', '💦', '🌊', '♻️', '✅', '❌', '❓', '❗', '💯', '🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '⚫', '⚪', '🟤', '🔶', '🔷', '🔸', '🔹', '🔺', '🔻', '💠', '🔘', '🏁', '🚩', '🎌', '🏴', '🏳️', '🏳️‍🌈', '🏳️‍⚧️', '☮️', '✝️', '☪️', '🕉️', '☸️', '✡️', '🔯', '🕎', '☯️', '☦️', '♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓', '⛎', '🔀', '🔁', '🔂', '▶️', '⏩', '⏭️', '⏯️', '◀️', '⏪', '⏮️', '🔼', '⏫', '🔽', '⏬', '⏸️', '⏹️', '⏺️', '⏏️', '🎵', '🎶', '🔅', '🔆', '📶', '🔱', '⚜️', '🔰', '♾️', '🔄']
+    };
+
+    let currentCategory = 'smileys';
+
+    function renderEmojis(emojis) {
+        emojiGrid.innerHTML = '';
+        emojis.forEach(emoji => {
+            const btn = document.createElement('button');
+            btn.className = 'emoji-item';
+            btn.textContent = emoji;
+            btn.type = 'button';
+            btn.addEventListener('click', () => {
+                messageInput.value += emoji;
+                messageInput.focus();
+            });
+            emojiGrid.appendChild(btn);
+        });
+    }
+
+    // Initial render
+    renderEmojis(emojiData[currentCategory]);
+
+    // Toggle picker
+    emojiToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        emojiPicker.classList.toggle('open');
+        emojiToggle.classList.toggle('active');
+        if (emojiPicker.classList.contains('open')) {
+            emojiSearch.value = '';
+            renderEmojis(emojiData[currentCategory]);
+        }
+    });
+
+    // Category tabs
+    emojiTabs.addEventListener('click', (e) => {
+        const tab = e.target.closest('.emoji-tab');
+        if (!tab) return;
+        emojiTabs.querySelectorAll('.emoji-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentCategory = tab.dataset.category;
+        emojiSearch.value = '';
+        renderEmojis(emojiData[currentCategory]);
+    });
+
+    // Search
+    emojiSearch.addEventListener('input', () => {
+        const query = emojiSearch.value.toLowerCase().trim();
+        if (!query) {
+            renderEmojis(emojiData[currentCategory]);
+            return;
+        }
+        const all = Object.values(emojiData).flat();
+        renderEmojis(all.filter(e => e.includes(query)));
+    });
+
+    // Close picker on outside click
+    document.addEventListener('click', (e) => {
+        if (!emojiPicker.contains(e.target) && e.target !== emojiToggle && !emojiToggle.contains(e.target)) {
+            emojiPicker.classList.remove('open');
+            emojiToggle.classList.remove('active');
+        }
+    });
+</script>
+{% endblock %}
